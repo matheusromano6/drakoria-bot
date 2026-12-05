@@ -37,9 +37,17 @@ def wanted_order(hunt_creatures, kills):
     return sorted(order, key=lambda c: -kills.get(c.casefold(), 0))
 
 
+def clean_name(option):
+    """O jogo marca as criaturas da caça atual: 'Cobra Vizier · desta hunt' -> 'Cobra Vizier'."""
+    return (option or "").split(" · ")[0].strip()
+
+
 def pick(options, wanted):
-    """1a criatura de 'wanted' que esta na lista do espaco."""
-    have = {o.casefold(): o for o in options}
+    """1a criatura de 'wanted' que esta na lista do espaco. Devolve o TEXTO COMPLETO da opcao (e' por ele que
+    o clique acha o botao); a comparacao ignora o sufixo ' · desta hunt'."""
+    have = {}
+    for o in options:
+        have.setdefault(clean_name(o).casefold(), o)
     for creature in wanted:
         if creature.casefold() in have:
             return have[creature.casefold()]

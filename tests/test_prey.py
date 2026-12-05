@@ -54,3 +54,14 @@ class PreyRulesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DesteHuntTests(unittest.TestCase):
+    """O jogo marca as criaturas da caça com ' · desta hunt' (visto no log de 20/10): tem que achar mesmo assim."""
+
+    def test_pick_matches_marked_creature_and_returns_full_title(self):
+        options = ["Elf", "Cobra Vizier · desta hunt", "Ghoul"]
+        self.assertEqual(P.pick(options, ["Cobra Assassin", "Cobra Vizier"]), "Cobra Vizier · desta hunt")
+
+    def test_unmarked_still_works(self):
+        self.assertEqual(P.pick(["Cobra Scout"], ["Cobra Scout"]), "Cobra Scout")

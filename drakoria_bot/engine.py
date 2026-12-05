@@ -527,6 +527,11 @@ class Engine:
                             gold = None if gold is None else gold - value
                         self.log(f"Prey espaço {slot['index'] + 1}: trocou a lista ({'grátis' if not value else f'{value} de ouro'})")
                         slot = acc.read_prey(only=slot["index"])[0]   # so' o espaco em questao
+                        # evidencia: cada lista nova vai pro log com o que a caça procura e o que achou
+                        listed = ", ".join(slot.get("options") or []) or "(vazia)"
+                        found = P.pick(slot.get("options") or [], wanted)
+                        self.log(f"Prey espaço {slot['index'] + 1}: lista nova: {listed} | caça procura: "
+                                 f"{', '.join(wanted) or '(nenhuma)'} | achou: {found or 'nada'}")
                         continue
                     acc.prey_choose(slot["index"], value)
                     self.log(f"Prey espaço {slot['index'] + 1}: {value} (da caça)")
