@@ -662,3 +662,32 @@ class _MemoryStub:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreyStopTest(unittest.TestCase):
+    """Botao Parar tem que interromper a caça de criatura dentro da Prey (antes o loop de trocas nao olhava)."""
+
+    def test_stop_during_prey_reroll_loop_ends_it(self):
+        import threading
+        acc = FakeAccount(phase="hunting", tracker=TROLLS)
+        acc.st.kills = {"Troll": 40}
+        acc.st.gold = "9.000.000"
+        acc.prey = [prey_slot(["Bat"], free=False)]
+        acc.prey[0]["reroll"]["gold"] = 100
+        acc.prey_lists = [["Bat"]] * 500          # nunca acha (Bat nao e da caca)
+        conf = {"enabled": True, "mode": "until_found", "gold_per_day": 0, "reserve_gold": 0}
+        eng, clock, logs = make(acc, hunt="Troll Cave", prey=dict(conf, enabled=True))
+        stop = threading.Event()
+        eng.stop_event = stop
+        eng.tick(acc)                              # loot
+        original = acc.prey_reroll
+
+        def reroll_then_stop(index, max_price=0):
+            original(index, max_price)
+            if names(acc).count("prey_reroll") >= 3:
+                stop.set()
+
+        acc.prey_reroll = reroll_then_stop
+        eng.tick(acc)                              # prey
+        self.assertLessEqual(names(acc).count("prey_reroll"), 3)
+        self.assertTrue(any("parada" in m for m in logs), logs[-8:])

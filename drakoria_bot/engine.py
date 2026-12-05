@@ -201,6 +201,7 @@ class Engine:
             self.timings = {}
 
     def run(self, stop):
+        self.stop_event = stop   # o loop da Prey (dentro de uma etapa) precisa ver o botao Parar
         last_refresh = None
         if self.memory:
             from . import housekeeping, paths
@@ -484,6 +485,10 @@ class Engine:
         if self.memory:
             self.memory.set("prey_spent", self.prey_spent)
 
+    def _stopping(self):
+        ev = getattr(self, "stop_event", None)
+        return bool(ev and ev.is_set())
+
     def _prey(self, acc, st, hunt):
         """Escolhe a prey dos espacos livres (regra em prey.py). Uma janela aberta, varias acoes, depois fecha."""
         cfg = self.cfg["prey"]
@@ -506,9 +511,14 @@ class Engine:
             if swapped:
                 slots = acc.read_prey()
             for slot in slots:
+                if self._stopping():
+                    break
                 rerolls = 0   # limite de trocas vale POR espaco (antes o espaco 1 gastava o limite do espaco 2)
                 filled = slot["state"] != "selection"
                 while slot["state"] == "selection":
+                    if self._stopping():
+                        self.log("Prey: parada pelo usuário (troca interrompida)")
+                        break
                     _, spent = self._spent_today()
                     action = P.decide(slot, wanted, cfg, spent, gold)
                     if action is None:
