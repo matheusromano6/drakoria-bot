@@ -53,23 +53,25 @@ READ_JS = r"""() => {
 }"""
 
 
-PREY_JS = r"""([slotSel, creatureSel, toolSel]) => {
-  const out = [];
-  document.querySelectorAll('.drk-prey-window ' + slotSel).forEach((s, index) => {
-    const cls = String(s.className);
-    if (cls.includes('state-locked')) return;
-    const lines = (s.innerText || '').split('\n').map(x => x.trim()).filter(Boolean);
-    const tool = [...s.querySelectorAll(toolSel)].find(b => /Trocar lista/.test(b.innerText));
-    const active = cls.includes('state-active');
-    const at = lines.indexOf('Prey ativo');
-    out.push({index, state: active ? 'active' : (cls.includes('state-selection') ? 'selection' : 'other'),
-      creature: active && at >= 0 ? lines[at + 1] : '', bonus: active && at >= 0 ? lines[at + 2] : '',
-      time: (lines.find(l => /^\d+:\d\d:\d\d$/.test(l)) || ''),
-      options: active ? [] : [...s.querySelectorAll(creatureSel)].map(b => b.title),
-      reroll_title: tool ? (tool.title || '') : '', reroll_text: tool ? tool.innerText.replace(/\n/g, ' ') : '',
-      reroll_enabled: !!tool && !tool.disabled});
-  });
-  return out;
+PREY_SLOT_JS = r"""([index, rowSel, detailSel, creatureSel, rerollTitle]) => {
+  // v1.18: lista de espacos a esquerda (.drk-prey-row) e detalhe do espaco SELECIONADO a direita.
+  // Chamar depois de selecionar a linha: so o detalhe do espaco aberto traz criaturas e 'Trocar a lista'.
+  const row = document.querySelectorAll(rowSel)[index];
+  if (!row) return null;
+  const text = (row.innerText || '').replace(/\s+/g, ' ').trim();
+  const detail = document.querySelector(detailSel);
+  const locked = /trancado/i.test(text);
+  const selection = /Escolha sua presa/.test(text);
+  const state = locked ? 'locked' : (selection ? 'selection' : 'active');
+  // espaco ativo: nome pela imagem da criatura (alt) e tempo restante hh:mm:ss; sem nome = o bot nao troca essa prey
+  const img = row.querySelector('img[alt]:not([alt=""])');
+  const creature = state === 'active' && img ? img.getAttribute('alt') : '';
+  const time = (text.match(/\d+:\d\d:\d\d/) || [''])[0];
+  const options = state === 'selection' && detail ? Array.from(detail.querySelectorAll(creatureSel)).map(b => b.title) : [];
+  const tool = detail ? Array.from(detail.querySelectorAll('button')).find(b => (b.title || '').startsWith(rerollTitle)) : null;
+  return {index, state, creature, bonus: '', time, options,
+          reroll_title: tool ? (tool.title || '') : '', reroll_text: tool ? (tool.innerText || '').replace(/\n/g, ' ') : '',
+          reroll_enabled: !!tool && !tool.disabled};
 }"""
 
 
@@ -631,56 +633,38 @@ class Account:
             raise RuntimeError("nao saiu da house")
 
     # ------------------------------------------------------------ loot
-    def _open_loot(self):
-        self.close_windows()
-        self.page.evaluate("s => document.querySelector(s).click()", S.LOOT_OPEN)
-        if not self._wait(lambda: self.page.locator(S.LOOT_WINDOW).is_visible(), 5):
-            raise RuntimeError("a Loot Pouch nao abriu")
-
-    def _checkbox(self, label):
-        return self.page.locator(S.LOOT_WINDOW + " label", has_text=label).locator("input[type=checkbox]").first
-
     @staticmethod
     def _toggle(box):
-        # clique via JS: um <i> do Mantine cobre o checkbox e o click() normal estoura timeout
+        # clique via JS: o <i> do checkbox cobre o input e o click() normal estoura timeout
         box.evaluate("el => el.click()")
 
     def loot_settings(self, auto_sell):
-        """Garante 'Proteger drops de boss' LIGADO e Auto Sell como pedido (None = nao mexe). Devolve o que mudou."""
-        self._open_loot()
+        """Auto Sell do rodape da Loot Pouch (sempre visivel na pagina, sem abrir janela). None = nao mexe.
+        Protecao de boss/Task nao tem mais checkbox: o jogo guarda sozinho. Devolve o que mudou."""
         changed = []
-        try:
-            protect = self._checkbox(S.LOOT_PROTECT_LABEL)
-            if not protect.is_checked():
-                self._toggle(protect)
-                changed.append("Proteger drops de boss ligado")
-            if auto_sell is not None:
-                box = self._checkbox(S.LOOT_AUTOSELL_LABEL)
-                if box.is_checked() != auto_sell:
-                    self._toggle(box)
-                    changed.append("Auto Sell " + ("ligado" if auto_sell else "desligado"))
+        if auto_sell is None:
             return changed
-        finally:
-            self.close_windows()
+        box = self.page.locator(S.LOOT_AUTOSELL_INPUT).first
+        if box.count() == 0:
+            raise RuntimeError("rodape da Loot Pouch (Auto Sell) nao achado no jogo")
+        if box.is_checked() != auto_sell:
+            self._toggle(box)
+            time.sleep(0.4)
+            if box.is_checked() != auto_sell:
+                raise RuntimeError("Auto Sell nao mudou")
+            changed.append("Auto Sell " + ("ligado" if auto_sell else "desligado"))
+        return changed
 
     def sell_all(self):
-        """Loot Pouch -> 'Vender tudo agora' (confirma se o jogo pedir). Protegidos de boss ficam."""
-        self._open_loot()
-        try:
-            protect = self._checkbox(S.LOOT_PROTECT_LABEL)
-            if not protect.is_checked():          # nunca vender sem a protecao de boss
-                self._toggle(protect)
-                time.sleep(0.3)
-            button = self.page.locator(S.LOOT_SELL_ALL)
-            if button.is_disabled():
-                return False
-            button.click()
-            time.sleep(0.8)
-            self._click_text(".modal", r"^(Vender|Confirmar|Vender tudo)$")
-            time.sleep(0.5)
-            return True
-        finally:
-            self.close_windows()
+        """Rodape da Loot Pouch -> 'Vender tudo' (sem abrir janela). Drops de boss e Task ficam guardados pelo jogo."""
+        button = self.page.locator(S.LOOT_SELL_ALL).first
+        if button.count() == 0 or button.is_disabled():
+            return False
+        button.click()
+        time.sleep(0.8)
+        self._click_text(".modal", r"^(Vender|Confirmar|Vender tudo)$")   # se o jogo pedir confirmacao
+        time.sleep(0.5)
+        return True
 
     # ------------------------------------------------------------ tasks de produto
     def _open_tasks(self):
@@ -755,40 +739,51 @@ class Account:
         if not self._wait(lambda: self.page.locator(S.PREY_WINDOW).is_visible(), 5):
             raise RuntimeError("a janela Prey nao abriu")
 
-    def read_prey(self):
-        """Abre a Prey e devolve os espacos liberados: [{index, state, creature, bonus, time, options, reroll, reroll_enabled}]."""
-        self._open_prey()
-        raw = self.page.evaluate(PREY_JS, [S.PREY_SLOT, S.PREY_CREATURE, S.PREY_TOOL])
-        for slot in raw:
-            slot["reroll"] = prey_rules.parse_reroll(slot.pop("reroll_title", ""), slot.pop("reroll_text", ""))
-        return raw
+    def _select_slot(self, index):
+        """Seleciona o espaco na lista da esquerda (o detalhe a direita mostra so o espaco selecionado)."""
+        row = self.page.locator(S.PREY_WINDOW + " " + S.PREY_SLOT).nth(index)
+        if "on" not in (row.get_attribute("class") or "").split():
+            row.click()
+            time.sleep(0.3)
+        return row
 
-    def _slot(self, index):
-        return self.page.locator(S.PREY_WINDOW + " " + S.PREY_SLOT).nth(index)
+    def read_prey(self):
+        """Abre a Prey e devolve os espacos liberados: [{index, state, creature, bonus, time, options, reroll, reroll_enabled}].
+        Seleciona cada espaco para ler as criaturas e a troca dele (o detalhe so mostra o espaco selecionado)."""
+        self._open_prey()
+        out = []
+        for index in range(self.page.locator(S.PREY_WINDOW + " " + S.PREY_SLOT).count()):
+            self._select_slot(index)
+            slot = self.page.evaluate(PREY_SLOT_JS, [index, S.PREY_WINDOW + " " + S.PREY_SLOT, S.PREY_DETAIL,
+                                                      S.PREY_CREATURE, S.PREY_REROLL_TITLE])
+            if not slot or slot["state"] == "locked":
+                continue
+            slot["reroll"] = prey_rules.parse_reroll(slot.pop("reroll_title", ""), slot.pop("reroll_text", ""))
+            out.append(slot)
+        return out
+
+    def _prey_options(self):
+        return self.page.locator(S.PREY_DETAIL + " " + S.PREY_CREATURE).evaluate_all("l => l.map(b => b.title).join('|')")
 
     def prey_choose(self, index, creature):
-        slot = self._slot(index)
-        slot.locator(S.PREY_CREATURE + f'[title="{creature}"]').click()
+        row = self._select_slot(index)
+        self.page.locator(S.PREY_DETAIL + " " + S.PREY_CREATURE + f'[title="{creature}"]').first.click()
         time.sleep(0.4)
-        confirm = slot.locator(S.PREY_CONFIRM)
-        if not confirm.is_enabled():
+        confirm = self.page.locator(S.PREY_CONFIRM).first
+        if confirm.count() == 0 or not confirm.is_enabled():
             raise RuntimeError(f"Confirmar da Prey desabilitado ({creature})")
         confirm.click()
-        if not self._wait(lambda: "state-active" in (slot.get_attribute("class") or ""), 6):
+        if not self._wait(lambda: S.PREY_SELECT_TEXT not in (row.inner_text() or ""), 6):
             raise RuntimeError(f"Prey {creature} nao ficou ativa")
-        # quando acabar: 'Liberar o espaco' (gratis) -> o bot escolhe de novo; nunca renovar/travar (gasta cartas)
-        free = slot.locator(S.PREY_OPTION, has_text=S.PREY_RELEASE_TEXT).locator("input[type=radio]")
-        if free.count() and not free.first.is_checked():
-            free.first.check()
 
     def prey_reroll(self, index, max_price=0):
-        """Troca a lista. Se o jogo pedir confirmacao com preço, so' paga se o preço for <= max_price; senao cancela."""
-        slot = self._slot(index)
-        names = "l => l.map(b => b.title).join('|')"
-        before = slot.locator(S.PREY_CREATURE).evaluate_all(names)
-        tool = slot.locator(S.PREY_TOOL, has_text=S.PREY_REROLL_TEXT).first
-        if tool.is_disabled():
-            raise RuntimeError("Trocar lista desabilitado")
+        """Troca a lista do espaco (botao 'Trocar a lista' do detalhe). Se o jogo pedir confirmacao com preco, so' paga
+        se o preco for <= max_price; senao cancela. NUNCA 'Escolher entre todas' (gasta cartas)."""
+        self._select_slot(index)
+        before = self._prey_options()
+        tool = self.page.locator(S.PREY_DETAIL + f" .drk-prey-btn[title^='{S.PREY_REROLL_TITLE}']").first
+        if tool.count() == 0 or tool.is_disabled():
+            raise RuntimeError("Trocar a lista da Prey desabilitado")
         tool.click()
         time.sleep(0.6)
         ask = self.page.locator(S.PREY_ASK)
@@ -798,7 +793,7 @@ class Account:
                 self.page.locator(S.PREY_ASK_CANCEL).first.click()
                 raise RuntimeError(f"troca da lista custa {price} de ouro (limite {max_price}): cancelado")
             self.page.locator(S.PREY_ASK_PAY).first.click()
-        if not self._wait(lambda: slot.locator(S.PREY_CREATURE).evaluate_all(names) != before, 6):
+        if not self._wait(lambda: self._prey_options() != before, 6):
             raise RuntimeError("a lista da Prey nao mudou")
 
     # ------------------------------------------------------------ auto boss

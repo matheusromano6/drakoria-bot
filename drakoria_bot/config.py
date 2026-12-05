@@ -23,9 +23,9 @@ DEFAULTS = {
     "difficulty": "Normal",               # Insano+ pede level (250/450/700/1000)
     "act": "Ato I",                       # "Ato I" | "Ato II": aba da janela de caça (cada ato tem suas dificuldades)
     "loot": {
-        "auto_sell": "auto",              # "auto" = liga se a conta for Premium | "on" | "off"
+        "auto_sell": "on",                # "on" = Auto Sell ligado (botao do rodape da Loot Pouch) | "off" | "auto" = liga se Premium
         "sell_at_items": 30,              # sem Auto Sell: 'Vender tudo agora' com a Loot Pouch nesse numero de itens
-        "check_minutes": 30,              # confere 'Proteger drops de boss' (sempre ligado) e o Auto Sell
+        "check_minutes": 30,              # confere o Auto Sell (rodape da Loot Pouch)
     },
     # Prey: espaco livre -> criatura da caça (a que mais aparece); senao troca gratis; depois troca paga com OURO
     # ("until_found" = ate achar | "budget" = ate gold_per_day por dia); nao achou -> qualquer uma (tenta de novo em 2h).

@@ -223,7 +223,7 @@ class EngineTest(unittest.TestCase):
 
     def test_free_account_sells_at_threshold(self):
         acc = FakeAccount(phase="hunting", premium=False, loot=5, tracker=TROLLS)
-        eng, clock, _ = make(acc, hunt="Troll Cave", loot={"sell_at_items": 10})
+        eng, clock, _ = make(acc, hunt="Troll Cave", loot={"sell_at_items": 10, "auto_sell": "auto"})
         eng.tick(acc)
         self.assertEqual(acc.calls[0], ("loot_settings", False))
         eng.tick(acc)

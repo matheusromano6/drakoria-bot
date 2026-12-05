@@ -335,7 +335,7 @@ class Engine:
             changed = self._do(LOOT_SETTINGS, acc.loot_settings, auto)
             if isinstance(changed, list):
                 self.log("Loot Pouch: " + (", ".join(changed) if changed else
-                                           f"ok (proteção de boss ligada, Auto Sell {'ligado' if auto else 'desligado'})"))
+                                           f"ok (Auto Sell {'ligado' if auto else 'desligado'})"))
             return
         if not auto and st.loot_items is not None and st.loot_items >= self.cfg["loot"]["sell_at_items"]:
             if self._do("vender", acc.sell_all):

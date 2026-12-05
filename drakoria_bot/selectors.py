@@ -47,12 +47,11 @@ TRAIN_ONLINE = ".training-online-menu-item"
 HOUSE_STOP = ".house-hud-btn.danger"            # "Parar" (title "Parar treino"); parado vira "Treinar" (.primary)
 HOUSE_LEAVE = "button[title='Sair da house']"    # parado na house -> Thais
 
-# loot pouch
-LOOT_OPEN = "button[title^='Abrir a Loot Pouch']"
-LOOT_WINDOW = ".loot-pouch-window"
-LOOT_SELL_ALL = ".loot-sell-all"                # "Vender tudo agora"
-LOOT_PROTECT_LABEL = "Proteger drops de boss"
-LOOT_AUTOSELL_LABEL = "Auto Sell"
+# loot pouch (v1.18: rodape fixo na pagina do jogo; nao precisa abrir a janela)
+LOOT_DOCK = "#lootPouchDockFooter"              # 'Auto Sell' + 'em 0:05' + 'Vender tudo'
+LOOT_AUTOSELL_INPUT = "input[data-setting='loot-auto-sell']"
+LOOT_SELL_ALL = ".lp-dock-sellall"              # 'Vender tudo' (data-action loot-sell-all)
+# drops de boss e itens de Task ficam guardados sozinhos (sem checkbox de protecao)
 
 # janelas que aparecem sozinhas
 OFFLINE_REPORT = ".op-window"                   # "Sua Party continuou treinando"
@@ -73,17 +72,18 @@ CYCLOPEDIA_TAB = ".cyclopedia-tab"
 BESTIARY_TAB_TEXT = "Bestiário"
 BESTIARY_CLASS = ".bestiary-class-tile"          # 'Vermes 3 / 74' (conhecidas / total)
 
-# prey (2 espacos liberados; 3 e 4 = Drako Shop). NUNCA: Comprar cartas / Sortear bonus / Escolher entre todas
+# prey (v1.18, janela mestre-detalhe: lista de espacos a esquerda, detalhe do espaco selecionado a direita).
+# Espacos 1-2 liberados; 3 e 4 = Drako Shop. NUNCA: Comprar cartas / Escolher entre todas (gastam cartas).
 PREY_OPEN = ".drk-prey-topbar"
 PREY_WINDOW = ".drk-prey-window"
-PREY_SLOT = ".drk-prey-slot"                    # state-selection / state-active / state-locked
-PREY_CREATURE = "button.drk-prey-creature"      # title = criatura
-PREY_CONFIRM = ".drk-prey-confirm"
-PREY_TOOL = ".drk-prey-tool"
-PREY_REROLL_TEXT = "Trocar lista"
-PREY_OPTION = ".drk-prey-option"
-PREY_RELEASE_TEXT = "Liberar o espaço"
-PREY_ASK = ".drk-prey-ask"                      # confirmacao 'Trocar a lista do espaço N por X gold?'
+PREY_SLOT = ".drk-prey-row"                     # data-slot=N; texto 'Escolha sua presa' / 'trancado' / outro = ativa
+PREY_DETAIL = ".drk-prey-detail"                # painel do espaco selecionado (state-selection / ...)
+PREY_CREATURE = ".drk-prey-cr"                  # title = criatura (dentro do detalhe)
+PREY_CONFIRM = ".drk-prey-detail .drk-prey-btn.green[title^='Confirmar']"
+PREY_REROLL_TITLE = "Trocar a lista"            # botao 'Trocar lista 175k gold' (title traz o preco)
+PREY_SELECT_TEXT = "Escolha sua presa"          # espaco liberado e ainda sem criatura
+PREY_LOCKED_TEXT = "trancado"
+PREY_ASK = ".drk-prey-ask"                      # confirmacao 'Trocar a lista do espaço N por X gold?' (ainda nao visto em 1.18)
 PREY_ASK_PAY = ".drk-prey-ask button.green"     # 'Pagar 3.000 gold'
 PREY_ASK_CANCEL = ".drk-prey-ask button:not(.green)"   # 'Cancelar'
 
