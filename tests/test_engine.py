@@ -107,9 +107,10 @@ class FakeAccount:
         self._call("leave_house")
         self.st.phase = "city"
 
-    def read_prey(self):
+    def read_prey(self, only=None):
         self._call("read_prey")
-        return copy.deepcopy(self.prey)
+        data = copy.deepcopy(self.prey)
+        return [s for s in data if s["index"] == only] if only is not None else data
 
     def prey_choose(self, index, creature):
         self._call("prey_choose", index, creature)
@@ -386,6 +387,23 @@ class PreyEngineTest(unittest.TestCase):
         self.run_prey()
         self.assertNotIn("prey_reroll", names(self.acc))
         self.assertFalse(any(c[0] == "prey_choose" for c in self.acc.calls))  # criatura fora da caça: espera
+
+    def test_stays_on_unfilled_slot_before_filling_next(self):
+        # espaco 1 sem criatura da caça e sem troca possivel: NAO pula pro espaco 2 (que tem Troll da caça)
+        first = prey_slot(["Bat"], free=False)
+        second = dict(prey_slot(["Troll", "Rat"]), index=1)
+        self.acc.prey = [first, second]
+        self.run_prey()
+        self.assertFalse(any(c[0] == "prey_choose" for c in self.acc.calls))
+        self.assertNotIn("prey_reroll", names(self.acc))
+
+    def test_fills_next_slot_only_after_first_is_filled(self):
+        first = prey_slot(["Troll"])
+        second = dict(prey_slot(["Rat", "Troll"]), index=1)
+        self.acc.prey = [first, second]
+        self.run_prey()
+        self.assertIn(("prey_choose", 0, "Troll"), self.acc.calls)
+        self.assertIn(("prey_choose", 1, "Troll"), self.acc.calls)
 
     def test_active_slots_left_alone_and_checked_periodically(self):
         self.acc.prey = [dict(prey_slot([]), state="active", creature="Troll")]

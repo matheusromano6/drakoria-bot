@@ -744,15 +744,22 @@ class Account:
         row = self.page.locator(S.PREY_WINDOW + " " + S.PREY_SLOT).nth(index)
         if "on" not in (row.get_attribute("class") or "").split():
             row.click()
-            time.sleep(0.3)
+        # o detalhe pode demorar pra trocar: so' le as criaturas quando ele mostra ESTE espaco ('Espaço N ...').
+        # Lendo antes disso, o bot via as criaturas de outro espaco e rerolava sem achar a da caça (Cobra Vizier).
+        want = f"Espaço {index + 1}"
+        ok = self._wait(lambda: self.page.evaluate(
+            "w => { const d = document.querySelector('.drk-prey-detail'); return !!d && d.innerText.startsWith(w); }", want), 4)
+        if not ok:
+            raise RuntimeError(f"detalhe da Prey nao trocou para o espaço {index + 1}")
         return row
 
-    def read_prey(self):
+    def read_prey(self, only=None):
         """Abre a Prey e devolve os espacos liberados: [{index, state, creature, bonus, time, options, reroll, reroll_enabled}].
-        Seleciona cada espaco para ler as criaturas e a troca dele (o detalhe so mostra o espaco selecionado)."""
+        only=N: le so' o espaco N (ex.: depois de uma troca). Seleciona cada espaco para ler as criaturas e a troca dele."""
         self._open_prey()
         out = []
-        for index in range(self.page.locator(S.PREY_WINDOW + " " + S.PREY_SLOT).count()):
+        indexes = [only] if only is not None else range(self.page.locator(S.PREY_WINDOW + " " + S.PREY_SLOT).count())
+        for index in indexes:
             self._select_slot(index)
             slot = self.page.evaluate(PREY_SLOT_JS, [index, S.PREY_WINDOW + " " + S.PREY_SLOT, S.PREY_DETAIL,
                                                       S.PREY_CREATURE, S.PREY_REROLL_TITLE])

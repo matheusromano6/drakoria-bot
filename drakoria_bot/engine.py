@@ -507,6 +507,7 @@ class Engine:
                 slots = acc.read_prey()
             for slot in slots:
                 rerolls = 0   # limite de trocas vale POR espaco (antes o espaco 1 gastava o limite do espaco 2)
+                filled = slot["state"] != "selection"
                 while slot["state"] == "selection":
                     _, spent = self._spent_today()
                     action = P.decide(slot, wanted, cfg, spent, gold)
@@ -525,10 +526,15 @@ class Engine:
                             self._add_spent(value)
                             gold = None if gold is None else gold - value
                         self.log(f"Prey espaço {slot['index'] + 1}: trocou a lista ({'grátis' if not value else f'{value} de ouro'})")
-                        slot = next(s for s in acc.read_prey() if s["index"] == slot["index"])
+                        slot = acc.read_prey(only=slot["index"])[0]   # so' o espaco em questao
                         continue
                     acc.prey_choose(slot["index"], value)
                     self.log(f"Prey espaço {slot['index'] + 1}: {value} (da caça)")
+                    filled = True
+                    break
+                if not filled:
+                    # espaco atual sem criatura da caça (e sem troca possivel agora): fica nele ate achar;
+                    # nao passa pro proximo espaco antes de preencher este
                     break
             self.last_ok["prey"] = self.clock()
         except Exception as error:
