@@ -40,14 +40,28 @@ class VersionTests(unittest.TestCase):
     def test_release_without_the_asset_is_ignored(self):
         self.assertIsNone(updater.check_for_update(lambda m: None, current="1.0.0", opener=release("v2.0.0", assets=("outro.zip",))))
 
-    def test_network_error_never_raises(self):
+    def test_failure_raises_instead_of_saying_up_to_date(self):
         logs = []
 
         def boom(request, timeout=0):
-            raise OSError("sem rede")
+            raise OSError("HTTP Error 403: rate limit exceeded")
 
-        self.assertIsNone(updater.check_for_update(logs.append, current="1.0.0", opener=boom))
+        with self.assertRaises(updater.UpdateCheckError):
+            updater.check_for_update(logs.append, current="1.0.0", opener=boom)
         self.assertTrue(logs)
+
+    def test_rate_limited_api_falls_back_to_release_page(self):
+        class Redirected(io.BytesIO):
+            def geturl(self):
+                return "https://github.com/matheusromano6/drakoria-bot/releases/tag/v1.18.1"
+
+        def opener(request, timeout=0):
+            if "api.github.com" in request.full_url:
+                raise OSError("HTTP Error 403: rate limit exceeded")
+            return Redirected(b"")
+
+        info = updater.check_for_update(lambda m: None, current="1.18.0", opener=opener)
+        self.assertEqual(info, {"version": "1.18.1", "asset_url": "https://github.com/matheusromano6/drakoria-bot/releases/download/v1.18.1/DrakoriaBot-windows.zip"})
 
 
 class ApplyTests(unittest.TestCase):

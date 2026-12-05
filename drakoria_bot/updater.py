@@ -13,6 +13,7 @@ from . import VERSION
 
 UPDATE_REPO = "matheusromano6/drakoria-bot"
 UPDATE_API_URL = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
+RELEASE_LATEST_URL = f"https://github.com/{UPDATE_REPO}/releases/latest"
 ASSET_NAME = "DrakoriaBot-windows.zip"     # nome FIXO em toda release
 
 
@@ -31,25 +32,52 @@ def parse_version(text):
     return tuple(parts)
 
 
+class UpdateCheckError(Exception):
+    """Nao deu pra consultar o GitHub (rate limit, sem rede...). NAO significa 'ja esta na ultima'."""
+
+
+def _latest_from_api(opener):
+    request = urllib.request.Request(
+        UPDATE_API_URL, headers={"Accept": "application/vnd.github+json", "User-Agent": "DrakoriaBot"})
+    with opener(request, timeout=8) as response:
+        data = json.load(response)
+    tag = data.get("tag_name") or ""
+    asset_url = next((a.get("browser_download_url") for a in data.get("assets") or []
+                      if a.get("name") == ASSET_NAME and a.get("browser_download_url")), None)
+    return tag, asset_url
+
+
+def _latest_from_redirect(opener):
+    """Plano B sem API (o limite da API e' 60/h por IP, e PCs atras do mesmo IP estouram): a pagina
+    releases/latest redireciona pra releases/tag/<tag>. O zip tem nome fixo, entao a URL sai do tag."""
+    request = urllib.request.Request(RELEASE_LATEST_URL, headers={"User-Agent": "DrakoriaBot"})
+    with opener(request, timeout=8) as response:
+        final_url = response.geturl()
+    tag = final_url.rstrip("/").rsplit("/", 1)[-1]
+    if "/releases/tag/" not in final_url or not tag:
+        raise UpdateCheckError("resposta inesperada do GitHub")
+    asset_url = f"https://github.com/{UPDATE_REPO}/releases/download/{tag}/{ASSET_NAME}"
+    return tag, asset_url
+
+
 def check_for_update(log=print, current=VERSION, opener=urllib.request.urlopen):
     """Retorna {'version', 'asset_url'} se ha versao MAIOR publicada com o zip do Windows; None se ja esta na
-    ultima, se nao ha release/asset ou se a rede falhou (nunca trava o bot: so' avisa no log)."""
+    ultima ou se a release nao tem o zip. Se nao consegue consultar (API e plano B falharam) levanta
+    UpdateCheckError: quem chama decide o que mostrar (nunca trava o bot)."""
     try:
-        request = urllib.request.Request(
-            UPDATE_API_URL, headers={"Accept": "application/vnd.github+json", "User-Agent": "DrakoriaBot"})
-        with opener(request, timeout=8) as response:
-            data = json.load(response)
-    except Exception as error:
-        log(f"Nao consegui checar atualizacoes: {error}")
-        return None
-    tag = data.get("tag_name") or ""
+        tag, asset_url = _latest_from_api(opener)
+    except Exception as api_error:
+        log(f"API do GitHub indisponivel ({api_error}); tentando pelo site...")
+        try:
+            tag, asset_url = _latest_from_redirect(opener)
+        except Exception as error:
+            raise UpdateCheckError(f"{api_error} / {error}") from error
     latest = parse_version(tag)
     if not latest or latest <= parse_version(current):
         return None
-    for asset in data.get("assets") or []:
-        if asset.get("name") == ASSET_NAME and asset.get("browser_download_url"):
-            return {"version": tag.lstrip("vV"), "asset_url": asset["browser_download_url"]}
-    return None
+    if not asset_url:
+        return None
+    return {"version": tag.lstrip("vV"), "asset_url": asset_url}
 
 
 def download_zip(asset_url, log, progress=None):

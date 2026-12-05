@@ -1239,12 +1239,20 @@ class App:
             return
 
         def work():
-            info = updater.check_for_update(self.log if manual else (lambda m: None))
-            self.call_ui(lambda: self._on_update_checked(info, manual))
+            try:
+                info = updater.check_for_update(self.log if manual else (lambda m: None))
+                error = None
+            except updater.UpdateCheckError as failure:
+                info, error = None, str(failure)
+            self.call_ui(lambda: self._on_update_checked(info, manual, error))
         threading.Thread(target=work, daemon=True).start()
 
-    def _on_update_checked(self, info, manual=False):
+    def _on_update_checked(self, info, manual=False, error=None):
         self.update_btn.configure(state="normal", text="Atualizar")
+        if error:
+            if manual:
+                self.log(f"Não consegui checar atualizações agora ({error}). Tente de novo em alguns minutos.")
+            return
         if info is None:
             if manual:
                 self.log(f"Você já está na última versão (v{VERSION}).")
